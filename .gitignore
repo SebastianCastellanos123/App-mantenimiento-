@@ -1,0 +1,30 @@
+# ==== Este repositorio es una vitrina pública: solo código, SQL de ejemplo y capturas. ====
+
+# Documentos reales de las empresas (cédulas, RUT, antecedentes, cuentas). NUNCA.
+All-jcmantenimiento/
+
+# Llave de firma de la app y su contraseña. NUNCA (guardar copia aparte).
+firma/
+*.jks
+*.keystore
+
+# Precios reales de la empresa.
+supabase/03_precios_jc.sql
+
+# Memoria y notas de trabajo con Claude: privadas, se quedan en este PC.
+CLAUDE.md
+memoria/
+docs/sesiones/
+
+# URL y clave del servidor real, y rutas del SDK de este PC.
+local.properties
+
+# Compilados e instaladores.
+*.apk
+*.aab
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+captures/

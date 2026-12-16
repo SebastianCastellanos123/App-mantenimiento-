@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Solo estas carpetas temporales se comparten: los documentos recién generados
+         y la foto que se está tomando con la cámara. -->
+    <cache-path name="cotizaciones" path="cotizaciones/" />
+    <cache-path name="informes" path="informes/" />
+    <cache-path name="camara" path="camara/" />
+</paths>

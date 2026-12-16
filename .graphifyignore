@@ -1,0 +1,17 @@
+# Nunca leer lo privado (el grafo guarda resúmenes de lo que lee).
+All-jcmantenimiento/
+memoria/
+firma/
+docs/sesiones/
+CLAUDE.md
+supabase/03_precios_jc.sql
+local.properties
+*.apk
+# Compilados y binarios.
+build/
+app/build/
+.gradle/
+.kotlin/
+gradle/wrapper/
+# Capturas: son imágenes de la app, no aportan al grafo.
+docs/capturas/

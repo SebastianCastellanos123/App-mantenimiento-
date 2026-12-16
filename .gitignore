@@ -28,3 +28,6 @@ build/
 .idea/
 *.iml
 captures/
+
+# Grafo de graphify: solo para trabajar en este PC.
+graphify-out/

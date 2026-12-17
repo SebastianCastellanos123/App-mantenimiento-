@@ -38,6 +38,9 @@ import com.jcmantenimiento.app.data.TipoFoto
 import com.jcmantenimiento.app.fotos.DocxFotos
 import com.jcmantenimiento.app.fotos.Imagenes
 import java.time.LocalDate
+import com.jcmantenimiento.app.data.Gasto
+import com.jcmantenimiento.app.excel.XlsxAnio
+import com.jcmantenimiento.app.pdf.PdfDocumentos
 
 sealed interface Pantalla {
     data object Cargando : Pantalla
@@ -53,18 +56,24 @@ sealed interface Pantalla {
     data object Tutorial : Pantalla
     data class Cuentas(val colegio: Colegio) : Pantalla
     data class EditarCuenta(val colegio: Colegio, val cuenta: CuentaCobro) : Pantalla
+    data class Gastos(val colegio: Colegio) : Pantalla
 }
+
+/** En qué formato sacar un documento para mandarlo. */
+enum class Formato { EXCEL, PDF }
 
 /** Archivos listos para mandar por WhatsApp, correo, etc. */
 data class Compartir(val archivos: List<File>, val mime: String, val titulo: String)
 
 const val MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 const val MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+const val MIME_PDF = "application/pdf"
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val api = Supabase(app)
     private val local = Local(app)
     private val zona = ZoneId.of("America/Bogota")
+    private val prefs = app.getSharedPreferences("app", android.content.Context.MODE_PRIVATE)
 
     /** Cosas hechas sin internet que todavía no se han subido. */
     var pendientes by mutableStateOf(local.cola().size); private set
@@ -120,7 +129,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun salir() {
-        api.salir(); sesion = null; colegios = emptyList(); cotizaciones = emptyList(); precios = emptyList(); fotos = emptyList(); notas = emptyList(); cuentas = emptyList()
+        api.salir(); sesion = null; colegios = emptyList(); cotizaciones = emptyList(); precios = emptyList(); fotos = emptyList(); notas = emptyList(); cuentas = emptyList(); gastos = emptyList()
         pantalla = Pantalla.Entrar
     }
 
@@ -188,6 +197,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             if (Local.esLocal(cot.id)) local.mapear(cot.id!!, nueva)
                             runCatching { api.recordarPrecios(op.getString("empresa_id"), cot.items, precios) }
                         }
+                        "gasto" -> {
+                            val g = Local.gastoDe(op.getJSONObject("gasto"))
+                            // Si el gasto quedó ligado a una cotización hecha sin internet, se usa su id real.
+                            val cot = local.real(g.cotizacionId)?.takeUnless { Local.esLocal(it) }
+                            // Uno nuevo hecho sin internet se crea; uno ya subido que se editó sin internet se actualiza.
+                            api.guardarGasto(op.getString("empresa_id"), g.copy(id = g.id?.takeUnless { Local.esLocal(it) }, cotizacionId = cot))
+                        }
                     }
                     local.quitar(clave); subidos++
                 } catch (e: ErrorServidor) {
@@ -212,6 +228,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Pantalla.Cotizaciones -> cargarCotizaciones(p.colegio)
             is Pantalla.Informes, is Pantalla.FotosTrabajo -> cargarFotos(if (p is Pantalla.Informes) p.colegio else (p as Pantalla.FotosTrabajo).colegio)
             is Pantalla.Bitacora -> verDia(p.colegio, diaBitacora)
+            is Pantalla.Gastos -> abrirGastos(p.colegio)
             else -> {}
         }
     }
@@ -261,7 +278,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return sinSubir + lista.filterNot { c -> sinSubir.any { it.id == c.id } }
     }
 
-    fun estaSinSubir(id: String?) = id != null && local.cola().any { it.getString("clave") == "cot:$id" || it.getString("clave") == "nota:$id" }
+    fun estaSinSubir(id: String?) = id != null && local.cola().any { it.getString("clave") == "cot:$id" || it.getString("clave") == "nota:$id" || it.getString("clave") == "gasto:$id" }
 
     fun nuevaCotizacion(c: Colegio) {
         pantalla = Pantalla.EditarCotizacion(
@@ -276,8 +293,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun editarCotizacion(colegio: Colegio, c: Cotizacion) { pantalla = Pantalla.EditarCotizacion(colegio, c) }
 
-    /** Guarda en el servidor; si [conExcel], además arma el .xlsx para compartirlo. */
-    fun guardarCotizacion(colegio: Colegio, c: Cotizacion, conExcel: Boolean) {
+    /** Guarda en el servidor; con [formato], además arma el Excel o el PDF para compartirlo. */
+    fun guardarCotizacion(colegio: Colegio, c: Cotizacion, formato: Formato?) {
         val s = sesion ?: return
         if (c.titulo.isBlank()) { aviso = "Ponle un nombre al trabajo, por ejemplo \"Ornamentación Ágora\"."; return }
         if (c.items.isEmpty()) { aviso = "Agrega al menos un ítem."; return }
@@ -302,9 +319,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (!Local.esLocal(guardada.id)) runCatching { api.recordarPrecios(s.empresa.id, c.items, precios); precios = api.precios() }
                 pantalla = Pantalla.EditarCotizacion(colegio, guardada)
-                if (conExcel) {
-                    val f = withContext(Dispatchers.IO) { crearExcel(s, colegio, guardada) }
-                    compartir = Compartir(listOf(f), MIME_XLSX, "Enviar cotización")
+                if (formato != null) {
+                    val f = withContext(Dispatchers.IO) { crearCotizacion(s, colegio, guardada, formato) }
+                    compartir = Compartir(listOf(f), if (formato == Formato.PDF) MIME_PDF else MIME_XLSX, "Enviar cotización")
                 } else if (!Local.esLocal(guardada.id)) aviso = "Cotización guardada."
             } catch (e: ErrorServidor) {
                 aviso = e.message
@@ -330,15 +347,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun avisoVisto() { aviso = null }
     fun avisar(m: String) { aviso = m }
 
-    private fun crearExcel(s: Sesion, colegio: Colegio, c: Cotizacion): File {
-        val carpeta = File(getApplication<Application>().cacheDir, "cotizaciones").apply { mkdirs() }
-        carpeta.listFiles()?.forEach { it.delete() }
+    /** Carpeta vacía en el caché para dejar el archivo que se va a mandar. */
+    private fun carpetaLimpia(nombre: String) = File(getApplication<Application>().cacheDir, nombre).apply {
+        mkdirs(); listFiles()?.forEach { it.delete() }
+    }
+
+    private fun crearCotizacion(s: Sesion, colegio: Colegio, c: Cotizacion, formato: Formato): File {
+        val carpeta = carpetaLimpia("cotizaciones")
         val corto = colegio.nombre.removePrefix("COLEGIO ").removeSuffix(" IED")
         val nombre = "COTIZACION ${c.titulo} ${corto} ${c.fecha}".uppercase()
             .replace(Regex("[^A-Z0-9ÁÉÍÓÚÑ .-]"), "").replace(Regex("\\s+"), " ").trim()
-        val archivo = File(carpeta, "$nombre.xlsx")
-        XlsxCotizacion.escribir(archivo, s.empresa, colegio.nombre, c)
-        return archivo
+        return if (formato == Formato.PDF) File(carpeta, "$nombre.pdf").also { PdfDocumentos.cotizacion(it, s.empresa, colegio.nombre, c) }
+        else File(carpeta, "$nombre.xlsx").also { XlsxCotizacion.escribir(it, s.empresa, colegio.nombre, c) }
     }
 
     // ---------- Fotos antes y después ----------
@@ -394,7 +414,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             uris.forEachIndexed { i, uri ->
                 progresoFotos = if (sinSenal) "Guardando foto ${i + 1} de ${uris.size} en el celular…" else "Subiendo foto ${i + 1} de ${uris.size}…"
                 try {
-                    val jpeg = withContext(Dispatchers.Default) { imagenes.prepararParaSubir(uri) }
+                    val marca = if (marcarFotos) Imagenes.Marca(colegio.nombre, trabajo) else null
+                    val jpeg = withContext(Dispatchers.Default) { imagenes.prepararParaSubir(uri, marca) }
                     val ruta = api.rutaNuevaFoto(s.empresa.id, colegio.id)
                     withContext(Dispatchers.IO) { imagenes.guardarLocal(ruta, jpeg) }
                     val f = try {
@@ -425,6 +446,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else if (fallas == 0) aviso = if (uris.size == 1) "Foto guardada." else "${uris.size} fotos guardadas."
         }
     }
+
+    /** Escribir fecha, hora, colegio y trabajo sobre las fotos nuevas (se puede apagar). */
+    var marcarFotos by mutableStateOf(prefs.getBoolean("marcar_fotos", true)); private set
+    fun cambiarMarcarFotos(si: Boolean) { marcarFotos = si; prefs.edit().putBoolean("marcar_fotos", si).apply() }
 
     fun borrarFoto(f: Foto) {
         if (Local.esLocal(f.id)) {
@@ -584,7 +609,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun editarCuenta(c: Colegio, cuenta: CuentaCobro) { pantalla = Pantalla.EditarCuenta(c, cuenta) }
 
-    fun guardarCuenta(colegio: Colegio, c: CuentaCobro, conExcel: Boolean) {
+    fun guardarCuenta(colegio: Colegio, c: CuentaCobro, formato: Formato?) {
         val s = sesion ?: return
         if (c.valor <= 0) { aviso = "Escribe el valor."; return }
         if (c.concepto.isBlank()) { aviso = "Escribe el concepto."; return }
@@ -593,16 +618,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val guardada = api.guardarCuenta(s.empresa.id, c.copy(anio = c.fecha.year))
                 pantalla = Pantalla.EditarCuenta(colegio, guardada)
-                if (conExcel) {
+                if (formato != null) {
                     val f = withContext(Dispatchers.IO) {
-                        val carpeta = File(getApplication<Application>().cacheDir, "cotizaciones").apply { mkdirs() }
-                        carpeta.listFiles()?.forEach { it.delete() }
+                        val carpeta = carpetaLimpia("cotizaciones")
                         val corto = colegio.nombre.removePrefix("COLEGIO ").removeSuffix(" IED")
-                        File(carpeta, "CUENTA DE COBRO ${guardada.numeroTexto} ${corto.uppercase()}.xlsx").also {
+                        val nombre = "CUENTA DE COBRO ${guardada.numeroTexto} ${corto.uppercase()}"
+                        if (formato == Formato.PDF) File(carpeta, "$nombre.pdf").also {
+                            PdfDocumentos.cuentaCobro(it, s.empresa, colegio.nombre, colegio.nit, guardada)
+                        } else File(carpeta, "$nombre.xlsx").also {
                             XlsxCuentaCobro.escribir(it, s.empresa, colegio.nombre, colegio.nit, guardada)
                         }
                     }
-                    compartir = Compartir(listOf(f), MIME_XLSX, "Enviar cuenta de cobro")
+                    compartir = Compartir(listOf(f), if (formato == Formato.PDF) MIME_PDF else MIME_XLSX, "Enviar cuenta de cobro")
                 } else aviso = "Cuenta de cobro No. ${guardada.numeroTexto} guardada."
             } catch (e: ErrorServidor) { aviso = e.message }
             finally { ocupado = false }
@@ -613,6 +640,81 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val id = c.id ?: return
         viewModelScope.launch {
             try { api.borrarCuenta(id); cuentas = cuentas.filterNot { it.id == id } } catch (e: ErrorServidor) { aviso = e.message }
+        }
+    }
+
+    // ---------- Gastos (opcional) ----------
+
+    var gastos by mutableStateOf<List<Gasto>>(emptyList()); private set
+    var cargandoGastos by mutableStateOf(false); private set
+
+    fun abrirGastos(c: Colegio) {
+        pantalla = Pantalla.Gastos(c)
+        viewModelScope.launch {
+            cargandoGastos = true; error = null
+            try {
+                // las cotizaciones, para poder decir de qué trabajo es cada gasto
+                cotizaciones = conPendientes(c.id, conCopia("cot_${c.id}", { api.cotizaciones(c.id) }, Local::cotizacionJ, Local::cotizacionDe))
+                val sinSubir = pendientesDe("gasto").map { Local.gastoDe(it.getJSONObject("gasto")) }.filter { it.colegioId == c.id }
+                gastos = sinSubir + conCopia("gastos_${c.id}", { api.gastos(c.id) }, Local::gastoJ, Local::gastoDe)
+            } catch (e: ErrorServidor) { error = e.message; gastos = emptyList() }
+            finally { cargandoGastos = false }
+        }
+    }
+
+    fun guardarGasto(colegio: Colegio, g: Gasto, onListo: () -> Unit) {
+        val s = sesion ?: return
+        if (g.descripcion.isBlank()) { aviso = "Escribe en qué se gastó."; return }
+        if (g.valor <= 0) { aviso = "Escribe cuánto costó."; return }
+        viewModelScope.launch {
+            try {
+                if (Local.esLocal(g.id)) throw ErrorServidor("local", sinConexion = true)  // sigue en la cola: se reemplaza
+                val guardado = api.guardarGasto(s.empresa.id, g.copy(cotizacionId = local.real(g.cotizacionId)?.takeUnless { Local.esLocal(it) }))
+                gastos = listOf(guardado) + gastos.filterNot { it.id == guardado.id }
+                aviso = "Gasto guardado."
+                onListo()
+            } catch (e: ErrorServidor) {
+                if (!e.sinConexion) { aviso = e.message; return@launch }
+                // Sin señal: queda en el celular y se sube solo después.
+                val local1 = g.copy(id = g.id ?: Local.nuevaId())
+                local.encolar(JSONObject().put("clave", "gasto:${local1.id}").put("tipo", "gasto")
+                    .put("empresa_id", s.empresa.id).put("gasto", Local.gastoJ(local1)))
+                actualizarPendientes()
+                gastos = listOf(local1) + gastos.filterNot { it.id == local1.id }
+                aviso = "Sin internet: el gasto quedó en el celular y se sube solo cuando vuelva la señal."
+                onListo()
+            }
+        }
+    }
+
+    fun borrarGasto(g: Gasto) {
+        val id = g.id ?: return
+        if (Local.esLocal(id)) { local.quitar("gasto:$id"); actualizarPendientes(); gastos = gastos.filterNot { it.id == id }; return }
+        viewModelScope.launch {
+            try { api.borrarGasto(id); gastos = gastos.filterNot { it.id == id } } catch (e: ErrorServidor) { aviso = e.message }
+        }
+    }
+
+    // ---------- Excel del año (para el contador) ----------
+
+    fun sacarAnio(anio: Int) {
+        val s = sesion ?: return
+        viewModelScope.launch {
+            ocupado = true
+            try {
+                val datos = api.anio(anio)
+                if (datos.cuentas.isEmpty() && datos.cotizaciones.isEmpty() && datos.gastos.isEmpty()) {
+                    aviso = "No hay nada guardado en $anio."; return@launch
+                }
+                val f = withContext(Dispatchers.IO) {
+                    File(carpetaLimpia("anio"), "J.C. MANTENIMIENTO $anio.xlsx").also {
+                        XlsxAnio.escribir(it, s.empresa, anio, colegios, datos)
+                    }
+                }
+                compartir = Compartir(listOf(f), MIME_XLSX, "Enviar el año $anio")
+            } catch (e: ErrorServidor) {
+                aviso = if (e.sinConexion) "Para sacar el año se necesita internet." else e.message
+            } finally { ocupado = false }
         }
     }
 
@@ -651,12 +753,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Tutorial ----------
-    private val prefs = app.getSharedPreferences("app", android.content.Context.MODE_PRIVATE)
 
-    fun verTutorial() { pantalla = Pantalla.Tutorial }
+    /** Tema en el que se abre la guía y pantalla a la que se vuelve al cerrarla. */
+    var temaGuia by mutableStateOf<String?>(null); private set
+    private var antesDeGuia: Pantalla? = null
+
+    fun verTutorial(tema: String? = null) {
+        antesDeGuia = pantalla.takeIf { it != Pantalla.Tutorial && it != Pantalla.Inicio && it != Pantalla.Cargando }
+        temaGuia = tema
+        pantalla = Pantalla.Tutorial
+    }
     fun terminarTutorial() {
         prefs.edit().putBoolean("tutorial_visto", true).apply()
-        pantalla = Pantalla.Inicio
+        pantalla = antesDeGuia ?: Pantalla.Inicio
+        antesDeGuia = null; temaGuia = null
     }
 
     private suspend fun abrir(s: Sesion) {

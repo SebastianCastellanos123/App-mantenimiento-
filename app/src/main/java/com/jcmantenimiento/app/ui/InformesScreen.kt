@@ -58,7 +58,7 @@ fun InformesScreen(
             contentPadding = PaddingValues(bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { Encabezado("Fotos antes y después", nombreCorto(colegio.nombre), onVolver) }
+            item { Encabezado("Fotos antes y después", nombreCorto(colegio.nombre), onVolver, ayuda = "fotos") }
             if (cargando) item {
                 Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }

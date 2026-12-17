@@ -59,7 +59,7 @@ fun CuentasScreen(
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Encabezado("Cuentas de cobro", nombreCorto(colegio.nombre), onVolver) }
+            item { Encabezado("Cuentas de cobro", nombreCorto(colegio.nombre), onVolver, ayuda = "cuentas") }
             if (cargando) item {
                 Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
@@ -110,7 +110,7 @@ fun EditorCuentaScreen(
     inicial: CuentaCobro,
     cotizaciones: List<Cotizacion>,
     ocupado: Boolean,
-    onGuardar: (CuentaCobro, conExcel: Boolean) -> Unit,
+    onGuardar: (CuentaCobro, com.jcmantenimiento.app.Formato?) -> Unit,
     onVolver: () -> Unit,
 ) {
     var numero by remember(inicial) { mutableStateOf(inicial.numero.toString()) }
@@ -132,19 +132,8 @@ fun EditorCuentaScreen(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             Surface(shadowElevation = 12.dp, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-                Row(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { onGuardar(actual, false) }, enabled = !ocupado,
-                        modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(18.dp)) {
-                        Text("Guardar", fontWeight = FontWeight.Bold)
-                    }
-                    Button(onClick = { onGuardar(actual, true) }, enabled = !ocupado,
-                        modifier = Modifier.weight(1.4f).height(52.dp), shape = RoundedCornerShape(18.dp)) {
-                        if (ocupado) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
-                        else {
-                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp)); Text("Sacar Excel", fontWeight = FontWeight.Bold)
-                        }
-                    }
+                Box(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp)) {
+                    BotonesGuardar(ocupado) { onGuardar(actual, it) }
                 }
             }
         },

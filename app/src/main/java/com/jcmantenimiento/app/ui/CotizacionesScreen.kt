@@ -56,7 +56,7 @@ fun CotizacionesScreen(
             contentPadding = PaddingValues(bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { Encabezado("Cotizaciones", nombreCorto(colegio.nombre), onVolver) }
+            item { Encabezado("Cotizaciones", nombreCorto(colegio.nombre), onVolver, ayuda = "cotizaciones") }
             if (cargando) item {
                 Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }

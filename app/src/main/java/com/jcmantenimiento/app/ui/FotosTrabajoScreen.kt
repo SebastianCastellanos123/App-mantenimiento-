@@ -43,6 +43,8 @@ fun FotosTrabajoScreen(
     onAgregar: (TipoFoto, List<Uri>) -> Unit,
     onBorrar: (Foto) -> Unit,
     onSacarWord: () -> Unit,
+    marcar: Boolean,
+    onMarcar: (Boolean) -> Unit,
     onVolver: () -> Unit,
 ) {
     var pestana by rememberSaveable { mutableIntStateOf(0) }
@@ -74,6 +76,16 @@ fun FotosTrabajoScreen(
                             Spacer(Modifier.width(10.dp)); Text(it)
                         }
                         Spacer(Modifier.height(10.dp))
+                    }
+                    // Marca de evidencia: fecha, hora, colegio y trabajo escritos sobre la foto.
+                    Row(Modifier.fillMaxWidth().clickable { onMarcar(!marcar) }.padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Marcar fecha, hora y colegio", fontWeight = FontWeight.SemiBold)
+                            Text(if (marcar) "Se escriben en las fotos nuevas, abajo a la izquierda" else "Las fotos nuevas quedan sin marca",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = marcar, onCheckedChange = onMarcar)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
@@ -111,7 +123,7 @@ fun FotosTrabajoScreen(
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            Encabezado(trabajo, nombreCorto(colegio.nombre), onVolver)
+            Encabezado(trabajo, nombreCorto(colegio.nombre), onVolver, ayuda = "fotos")
             TabRow(
                 selectedTabIndex = pestana,
                 containerColor = Color.Transparent,
@@ -150,11 +162,13 @@ fun FotosTrabajoScreen(
         AlertDialog(
             onDismissRequest = { viendo = null },
             text = {
-                val img = remember(f.ruta, versionMiniaturas) { miniatura(f.ruta) }
-                if (img != null) Image(img, contentDescription = null, contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(16.dp)))
-                if (confirmar) Text("¿Quitar esta foto del informe? No se puede deshacer.",
-                    modifier = Modifier.padding(top = 12.dp))
+                Column {
+                    val img = remember(f.ruta, versionMiniaturas) { miniatura(f.ruta) }
+                    if (img != null) Image(img, contentDescription = null, contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(16.dp)))
+                    if (confirmar) Text("¿Quitar esta foto del informe? No se puede deshacer.",
+                        modifier = Modifier.padding(top = 12.dp))
+                }
             },
             confirmButton = {
                 if (confirmar) TextButton(onClick = { onBorrar(f); viendo = null }) {

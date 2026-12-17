@@ -3,7 +3,12 @@ package com.jcmantenimiento.app.fotos
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.media.ExifInterface
 import android.net.Uri
 import android.util.LruCache
@@ -11,7 +16,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.max
+
+private val FMT_MARCA = DateTimeFormatter.ofPattern("d MMM yyyy · h:mm a", Locale.forLanguageTag("es-CO"))
 
 /**
  * Fotos en el celular: comprimir antes de subir y guardar una copia local para
@@ -23,8 +34,14 @@ class Imagenes(private val context: Context) {
 
     fun archivoLocal(ruta: String) = File(carpeta, ruta.replace('/', '_'))
 
-    /** Lee la foto (cámara o galería), la endereza, la reduce a 1600 px y la pasa a JPEG. */
-    fun prepararParaSubir(uri: Uri, ladoMax: Int = 1600, calidad: Int = 80): ByteArray {
+    /** Lo que se escribe sobre la foto como evidencia: colegio y trabajo (la fecha y hora salen de la foto). */
+    data class Marca(val colegio: String, val trabajo: String)
+
+    /**
+     * Lee la foto (cámara o galería), la endereza, la reduce a 1600 px y la pasa a JPEG.
+     * Con [marca], le escribe abajo la fecha y hora en que se tomó, el colegio y el trabajo.
+     */
+    fun prepararParaSubir(uri: Uri, marca: Marca? = null, ladoMax: Int = 1600, calidad: Int = 80): ByteArray {
         val cr = context.contentResolver
         val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         cr.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, limites) }
@@ -49,10 +66,47 @@ class Imagenes(private val context: Context) {
             if (escala < 1f) postScale(escala, escala)
             if (grados != 0f) postRotate(grados)
         }
-        val final = if (m.isIdentity) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        var final = if (m.isIdentity) bmp else Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        if (marca != null) {
+            if (!final.isMutable) final = final.copy(Bitmap.Config.ARGB_8888, true)
+            val tomada = runCatching { cr.openInputStream(uri).use { ExifInterface(it!!) }.let(::fechaDeExif) }.getOrNull()
+                ?: LocalDateTime.now(ZoneId.of("America/Bogota"))
+            dibujarMarca(final, listOf(FMT_MARCA.format(tomada), marca.colegio, marca.trabajo).filter { it.isNotBlank() })
+        }
         return ByteArrayOutputStream().use { out ->
             final.compress(Bitmap.CompressFormat.JPEG, calidad, out)
             out.toByteArray()
+        }
+    }
+
+    /** Fecha en que se tomó la foto según la cámara (las de galería conservan la suya). */
+    private fun fechaDeExif(e: ExifInterface): LocalDateTime? {
+        val t = e.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) ?: e.getAttribute(ExifInterface.TAG_DATETIME) ?: return null
+        return runCatching { LocalDateTime.parse(t.trim(), DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")) }.getOrNull()
+    }
+
+    /** Franja oscura abajo a la izquierda con letra blanca, del tamaño justo para leerse en el Word. */
+    private fun dibujarMarca(b: Bitmap, lineas: List<String>) {
+        val c = Canvas(b)
+        val tam = max(b.width, b.height) / 38f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textSize = tam; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setShadowLayer(tam / 8, 0f, 0f, Color.BLACK)
+        }
+        val margen = tam * 0.6f
+        val maxAncho = b.width - margen * 4
+        // Si una línea no cabe, se corta con "…".
+        val textos = lineas.map { l ->
+            var t = l
+            while (t.length > 4 && p.measureText(t) > maxAncho) t = t.dropLast(2)
+            if (t != l) "$t…" else t
+        }
+        val alto = textos.size * tam * 1.25f + margen * 1.4f
+        val ancho = textos.maxOf { p.measureText(it) } + margen * 2
+        val fondo = Paint().apply { color = Color.argb(140, 0, 0, 0) }
+        c.drawRoundRect(RectF(margen, b.height - margen - alto, margen + ancho, b.height - margen), tam / 2, tam / 2, fondo)
+        textos.forEachIndexed { i, t ->
+            c.drawText(t, margen * 2, b.height - margen - alto + margen * 0.7f + tam * (i + 1) * 1.25f - tam * 0.25f, p)
         }
     }
 

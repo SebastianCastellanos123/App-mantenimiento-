@@ -28,8 +28,8 @@ android {
         applicationId = "com.jcmantenimiento.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.1.0"
         // Datos del servidor: salen de local.properties, nunca del código.
         buildConfigField("String", "SUPABASE_URL", "\"${local("supabase.url")}\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${local("supabase.publishableKey")}\"")

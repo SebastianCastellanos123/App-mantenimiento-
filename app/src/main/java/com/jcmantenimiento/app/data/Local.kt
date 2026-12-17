@@ -87,6 +87,12 @@ class Local(context: Context) {
         fun cuentaDe(o: JSONObject) = CuentaCobro(o.optStringN("id"), o.getString("colegio_id"), o.getInt("numero"), o.getInt("anio"),
             LocalDate.parse(o.getString("fecha")), o.getDouble("valor"), o.getString("concepto"), o.optStringN("cotizacion_id"))
 
+        fun gastoJ(g: Gasto) = JSONObject().put("id", g.id ?: JSONObject.NULL).put("colegio_id", g.colegioId)
+            .put("cotizacion_id", g.cotizacionId ?: JSONObject.NULL).put("fecha", g.fecha.toString()).put("tipo", g.tipo)
+            .put("descripcion", g.descripcion).put("valor", g.valor)
+        fun gastoDe(o: JSONObject) = Gasto(o.optStringN("id"), o.getString("colegio_id"), o.optStringN("cotizacion_id"),
+            LocalDate.parse(o.getString("fecha")), o.optString("tipo", "Materiales"), o.getString("descripcion"), o.getDouble("valor"))
+
         fun <T> lista(json: String?, de: (JSONObject) -> T): List<T>? = json?.let { s ->
             runCatching { val a = JSONArray(s); (0 until a.length()).map { de(a.getJSONObject(it)) } }.getOrNull()
         }

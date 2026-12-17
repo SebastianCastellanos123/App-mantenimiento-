@@ -138,7 +138,7 @@ fun BitacoraScreen(
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             item {
-                Encabezado("Bitácora", nombreCorto(colegio.nombre), onVolver) {
+                Encabezado("Bitácora", nombreCorto(colegio.nombre), onVolver, ayuda = "bitacora") {
                     if (notas.isNotEmpty()) TextButton(onClick = { elegir = true }) {
                         Icon(Icons.Filled.RequestQuote, contentDescription = null, tint = Color.White)
                         Spacer(Modifier.width(6.dp)); Text("Pasar a cotización", color = Color.White, fontWeight = FontWeight.Bold)

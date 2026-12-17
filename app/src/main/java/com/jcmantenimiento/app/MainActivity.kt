@@ -29,11 +29,15 @@ import com.jcmantenimiento.app.ui.EditorCuentaScreen
 import com.jcmantenimiento.app.ui.CotizacionesScreen
 import com.jcmantenimiento.app.ui.EditorCotizacionScreen
 import com.jcmantenimiento.app.ui.FotosTrabajoScreen
+import com.jcmantenimiento.app.ui.GastosScreen
 import com.jcmantenimiento.app.ui.InformesScreen
 import com.jcmantenimiento.app.ui.InicioScreen
 import com.jcmantenimiento.app.ui.LoginScreen
 import com.jcmantenimiento.app.ui.TemaJCM
 import com.jcmantenimiento.app.ui.TutorialScreen
+import com.jcmantenimiento.app.ui.LocalAyuda
+import com.jcmantenimiento.app.ui.temaTutorial
+import androidx.compose.runtime.CompositionLocalProvider
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -53,7 +57,7 @@ class MainActivity : ComponentActivity() {
                         permisoAvisos.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
-            TemaJCM {
+            TemaJCM { CompositionLocalProvider(LocalAyuda provides { tema: String -> vm.verTutorial(tema) }) {
                 LaunchedEffect(vm.aviso) {
                     vm.aviso?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show(); vm.avisoVisto() }
                 }
@@ -78,13 +82,13 @@ class MainActivity : ComponentActivity() {
                         onRecargar = vm::recargarColegios,
                         onSalir = vm::salir,
                         onResumen = vm::abrirResumen,
-                        onTutorial = vm::verTutorial,
+                        onTutorial = { vm.verTutorial() },
                         onAgregarColegio = { n, nit, listo -> vm.guardarColegio(null, n, nit, listo) },
                         pendientes = vm.pendientes,
                         sincronizando = vm.sincronizando,
                         onSincronizar = vm::sincronizarAhora,
                     )
-                    Pantalla.Tutorial -> TutorialScreen(onTerminar = vm::terminarTutorial)
+                    Pantalla.Tutorial -> TutorialScreen(inicio = temaTutorial(vm.temaGuia), onTerminar = vm::terminarTutorial)
                     Pantalla.Resumen -> {
                         BackHandler { vm.irAInicio() }
                         ResumenScreen(
@@ -97,6 +101,8 @@ class MainActivity : ComponentActivity() {
                             error = vm.error,
                             onPeriodo = vm::elegirPeriodo,
                             onColegio = vm::elegirColegioResumen,
+                            ocupado = vm.ocupado,
+                            onSacarAnio = vm::sacarAnio,
                             onVolver = vm::irAInicio,
                         )
                     }
@@ -108,6 +114,7 @@ class MainActivity : ComponentActivity() {
                             onFotos = { vm.abrirInformes(p.colegio) },
                             onBitacora = { vm.abrirBitacora(p.colegio) },
                             onCuentas = { vm.abrirCuentas(p.colegio) },
+                            onGastos = { vm.abrirGastos(p.colegio) },
                             onEditar = { n, nit, listo -> vm.guardarColegio(p.colegio, n, nit, listo) },
                             onVolver = vm::irAInicio,
                         )
@@ -154,6 +161,8 @@ class MainActivity : ComponentActivity() {
                             onAgregar = { tipo, uris -> vm.agregarFotos(p.colegio, p.trabajo, tipo, uris) },
                             onBorrar = vm::borrarFoto,
                             onSacarWord = { vm.sacarInformes(p.colegio, p.trabajo) },
+                            marcar = vm.marcarFotos,
+                            onMarcar = vm::cambiarMarcarFotos,
                             onVolver = { vm.abrirInformes(p.colegio) },
                         )
                     }
@@ -192,19 +201,33 @@ class MainActivity : ComponentActivity() {
                         inicial = p.cuenta,
                         cotizaciones = vm.cotizaciones,
                         ocupado = vm.ocupado,
-                        onGuardar = { c, excel -> vm.guardarCuenta(p.colegio, c, excel) },
+                        onGuardar = { c, formato -> vm.guardarCuenta(p.colegio, c, formato) },
                         onVolver = { vm.abrirCuentas(p.colegio) },
                     )
+                    is Pantalla.Gastos -> {
+                        BackHandler { vm.abrirColegio(p.colegio) }
+                        GastosScreen(
+                            colegio = p.colegio,
+                            gastos = vm.gastos,
+                            cotizaciones = vm.cotizaciones,
+                            cargando = vm.cargandoGastos,
+                            error = vm.error,
+                            sinSubir = vm::estaSinSubir,
+                            onGuardar = { g, listo -> vm.guardarGasto(p.colegio, g, listo) },
+                            onBorrar = vm::borrarGasto,
+                            onVolver = { vm.abrirColegio(p.colegio) },
+                        )
+                    }
                     is Pantalla.EditarCotizacion -> EditorCotizacionScreen(
                         colegio = p.colegio,
                         inicial = p.cotizacion,
                         precios = vm.precios,
                         ocupado = vm.ocupado,
-                        onGuardar = { c, excel -> vm.guardarCotizacion(p.colegio, c, excel) },
+                        onGuardar = { c, formato -> vm.guardarCotizacion(p.colegio, c, formato) },
                         onVolver = { vm.volverDeEditor(p.colegio) },
                     )
                 }
-            }
+            } }
         }
     }
 

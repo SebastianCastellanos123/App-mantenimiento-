@@ -24,14 +24,15 @@ import com.jcmantenimiento.app.data.Sesion
 private data class Accion(val titulo: String, val detalle: String, val icono: ImageVector, val color: Color, val destino: String? = null)
 
 private val acciones = listOf(
-    Accion("Cotizaciones", "Excel con tu formato, cantidades y precios", Icons.Filled.RequestQuote, Naranja, destino = "cotizaciones"),
+    Accion("Cotizaciones", "Excel o PDF con tu formato, cantidades y precios", Icons.Filled.RequestQuote, Naranja, destino = "cotizaciones"),
     Accion("Fotos antes y después", "Toma las fotos y sale el informe en Word", Icons.Filled.PhotoCamera, Color(0xFF2F7D6D), destino = "fotos"),
     Accion("Bitácora de hoy", "Cuenta qué estás haciendo y dónde", Icons.Filled.EditNote, Color(0xFF3D5A98), destino = "bitacora"),
     Accion("Cuenta de cobro", "Documento equivalente listo para firmar", Icons.Filled.ReceiptLong, Color(0xFF8A5A2B), destino = "cuentas"),
+    Accion("Gastos (opcional)", "Materiales, ayudantes… para ver cuánto te queda", Icons.Filled.Payments, Color(0xFF7A4E9C), destino = "gastos"),
 )
 
 @Composable
-fun ColegioScreen(sesion: Sesion, colegio: Colegio, onCotizaciones: () -> Unit, onFotos: () -> Unit, onBitacora: () -> Unit, onCuentas: () -> Unit, onEditar: (nombre: String, nit: String, listo: () -> Unit) -> Unit, onVolver: () -> Unit) {
+fun ColegioScreen(sesion: Sesion, colegio: Colegio, onCotizaciones: () -> Unit, onFotos: () -> Unit, onBitacora: () -> Unit, onCuentas: () -> Unit, onGastos: () -> Unit, onEditar: (nombre: String, nit: String, listo: () -> Unit) -> Unit, onVolver: () -> Unit) {
     var editar by remember { mutableStateOf(false) }
     Column(
         Modifier
@@ -52,6 +53,7 @@ fun ColegioScreen(sesion: Sesion, colegio: Colegio, onCotizaciones: () -> Unit, 
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White)
                 }
                 Spacer(Modifier.weight(1f))
+                BotonAyuda("colegio")
                 IconButton(onClick = { editar = true }) {
                     Icon(Icons.Filled.Edit, contentDescription = "Editar colegio", tint = Color.White)
                 }
@@ -66,7 +68,7 @@ fun ColegioScreen(sesion: Sesion, colegio: Colegio, onCotizaciones: () -> Unit, 
         Spacer(Modifier.height(16.dp))
         acciones.forEach { a ->
             Card(
-                onClick = { when (a.destino) { "cotizaciones" -> onCotizaciones(); "fotos" -> onFotos(); "bitacora" -> onBitacora(); "cuentas" -> onCuentas() } },
+                onClick = { when (a.destino) { "cotizaciones" -> onCotizaciones(); "fotos" -> onFotos(); "bitacora" -> onBitacora(); "cuentas" -> onCuentas(); "gastos" -> onGastos() } },
                 enabled = a.destino != null,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),

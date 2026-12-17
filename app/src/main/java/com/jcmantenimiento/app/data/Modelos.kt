@@ -93,10 +93,26 @@ data class CuentaCobro(
 }
 
 
+/** Lo que se gastó en un trabajo (opcional): materiales, ayudantes, transporte... */
+data class Gasto(
+    val id: String?,
+    val colegioId: String,
+    val cotizacionId: String?,
+    val fecha: LocalDate,
+    val tipo: String,
+    val descripcion: String,
+    val valor: Double,
+) {
+    companion object {
+        val TIPOS = listOf("Materiales", "Ayudantes", "Transporte", "Herramienta", "Otro")
+    }
+}
+
 /** Todo lo de un periodo (y opcionalmente un colegio) para el resumen. */
 data class Resumen(
     val notas: List<NotaBitacora>,
     val cotizaciones: List<Cotizacion>,
     val cuentas: List<CuentaCobro>,
     val fotos: List<Foto>,
+    val gastos: List<Gasto> = emptyList(),
 )

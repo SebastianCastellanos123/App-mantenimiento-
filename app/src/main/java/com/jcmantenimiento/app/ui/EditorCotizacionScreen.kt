@@ -50,7 +50,7 @@ fun EditorCotizacionScreen(
     inicial: Cotizacion,
     precios: List<ItemPrecio>,
     ocupado: Boolean,
-    onGuardar: (Cotizacion, conExcel: Boolean) -> Unit,
+    onGuardar: (Cotizacion, com.jcmantenimiento.app.Formato?) -> Unit,
     onVolver: () -> Unit,
 ) {
     // Se reinicia cuando llega la versión guardada (cambia el id).
@@ -81,27 +81,7 @@ fun EditorCotizacionScreen(
                             fontWeight = FontWeight.Black, color = Azul)
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = { onGuardar(actual, false) },
-                            enabled = !ocupado,
-                            modifier = Modifier.weight(1f).height(52.dp),
-                            shape = RoundedCornerShape(18.dp),
-                        ) { Text("Guardar", fontWeight = FontWeight.Bold) }
-                        Button(
-                            onClick = { onGuardar(actual, true) },
-                            enabled = !ocupado,
-                            modifier = Modifier.weight(1.4f).height(52.dp),
-                            shape = RoundedCornerShape(18.dp),
-                        ) {
-                            if (ocupado) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
-                            else {
-                                Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Sacar Excel", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
+                    BotonesGuardar(ocupado) { onGuardar(actual, it) }
                 }
             }
         },

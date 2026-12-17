@@ -333,6 +333,73 @@ class Supabase(context: Context) {
         cotizacionId = o.optStringOrNull("cotizacion_id"),
     )
 
+    // ---------- Gastos (opcional) ----------
+
+    private val SIN_GASTOS = "Falta crear la tabla de gastos en el servidor (archivo 05_gastos.sql)."
+    private fun faltaTablaGastos(e: ErrorServidor) = e.message.orEmpty().let { it.contains("gastos") || it.contains("404") || it.contains("42P01") }
+
+    suspend fun gastos(colegioId: String): List<Gasto> {
+        val q = "/rest/v1/gastos?select=id,colegio_id,cotizacion_id,fecha,tipo,descripcion,valor" +
+            "&colegio_id=eq.${enc(colegioId)}&order=fecha.desc,created_at.desc"
+        val arr = try { JSONArray(pedir("GET", q)) } catch (e: ErrorServidor) {
+            if (!e.sinConexion && faltaTablaGastos(e)) throw ErrorServidor(SIN_GASTOS); throw e
+        }
+        return (0 until arr.length()).map { gastoDe(arr.getJSONObject(it)) }
+    }
+
+    suspend fun guardarGasto(empresaId: String, g: Gasto): Gasto {
+        val fila = JSONObject().put("empresa_id", empresaId).put("colegio_id", g.colegioId)
+            .put("cotizacion_id", g.cotizacionId ?: JSONObject.NULL).put("fecha", g.fecha.toString())
+            .put("tipo", g.tipo).put("descripcion", g.descripcion).put("valor", g.valor)
+        val r = try {
+            if (g.id == null) pedir("POST", "/rest/v1/gastos", fila.toString(), prefer = "return=representation")
+            else pedir("PATCH", "/rest/v1/gastos?id=eq.${enc(g.id)}", fila.toString(), prefer = "return=representation")
+        } catch (e: ErrorServidor) {
+            if (!e.sinConexion && faltaTablaGastos(e)) throw ErrorServidor(SIN_GASTOS); throw e
+        }
+        return gastoDe(JSONArray(r).getJSONObject(0))
+    }
+
+    suspend fun borrarGasto(id: String) {
+        pedir("DELETE", "/rest/v1/gastos?id=eq.${enc(id)}")
+    }
+
+    private fun gastoDe(o: JSONObject) = Gasto(
+        id = o.getString("id"),
+        colegioId = o.getString("colegio_id"),
+        cotizacionId = o.optStringOrNull("cotizacion_id"),
+        fecha = LocalDate.parse(o.getString("fecha")),
+        tipo = o.optStringOrNull("tipo") ?: "Materiales",
+        descripcion = o.getString("descripcion"),
+        valor = o.getDouble("valor"),
+    )
+
+    /** Gastos entre dos fechas; si la tabla no existe todavía (gastos sin usar) devuelve lista vacía. */
+    private suspend fun gastosEntre(desde: LocalDate, hasta: LocalDate, col: String): List<Gasto> {
+        val a = try {
+            JSONArray(pedir("GET", "/rest/v1/gastos?select=id,colegio_id,cotizacion_id,fecha,tipo,descripcion,valor" +
+                "&fecha=gte.$desde&fecha=lte.$hasta$col&order=fecha.asc&limit=3000"))
+        } catch (e: ErrorServidor) { if (e.sinConexion) throw e; JSONArray() }
+        return (0 until a.length()).map { gastoDe(a.getJSONObject(it)) }
+    }
+
+    /** Todo lo de un año para el Excel del contador: cotizaciones, cuentas de cobro y gastos. */
+    suspend fun anio(anio: Int): Resumen = coroutineScope {
+        val desde = LocalDate.of(anio, 1, 1); val hasta = LocalDate.of(anio, 12, 31)
+        val cots = async {
+            val a = JSONArray(pedir("GET", "/rest/v1/cotizaciones?select=id,colegio_id,fecha,titulo,introduccion,cotizacion_items(orden,cantidad,descripcion,valor_unitario)" +
+                "&fecha=gte.$desde&fecha=lte.$hasta&order=fecha.asc&limit=3000"))
+            (0 until a.length()).map { cotizacionDe(a.getJSONObject(it)) }
+        }
+        val cuentas = async {
+            val a = JSONArray(pedir("GET", "/rest/v1/cuentas_cobro?select=id,colegio_id,numero,anio,fecha,valor,concepto,cotizacion_id" +
+                "&fecha=gte.$desde&fecha=lte.$hasta&order=numero.asc&limit=3000"))
+            (0 until a.length()).map { cuentaDe(a.getJSONObject(it)) }
+        }
+        val gastos = async { gastosEntre(desde, hasta, "") }
+        Resumen(emptyList(), cots.await(), cuentas.await(), emptyList(), gastos.await())
+    }
+
     // ---------- Resumen (sin IA: consultas fijas) ----------
 
     /** Bitácora, cotizaciones, cuentas de cobro y fotos entre dos fechas (inclusive), de todos o un colegio. */
@@ -365,7 +432,8 @@ class Supabase(context: Context) {
                     o.getString("storage_path"), o.getString("momento"))
             }
         }
-        Resumen(notas.await(), cots.await(), cuentas.await(), fotos.await())
+        val gastos = async { gastosEntre(desde, hasta, col) }
+        Resumen(notas.await(), cots.await(), cuentas.await(), fotos.await(), gastos.await())
     }
 
     private suspend fun cargarSesion(): Sesion {
